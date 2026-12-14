@@ -1,0 +1,143 @@
+{
+    "definition": {
+        "metadata": {
+            "notes": {}
+        },
+        "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+        "contentVersion": "1.0.0.0",
+        "triggers": {
+            "When_an_HTTP_request_is_received": {
+                "type": "Request",
+                "kind": "Http",
+                "inputs": {
+                    "schema": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "topic": {
+                                    "type": "string"
+                                },
+                                "subject": {
+                                    "type": "string"
+                                },
+                                "eventType": {
+                                    "type": "string"
+                                },
+                                "eventTime": {
+                                    "type": "string"
+                                },
+                                "data": {
+                                    "type": "object",
+                                    "properties": {
+                                        "body": {
+                                            "type": "object",
+                                            "properties": {
+                                                "deviceId": {
+                                                    "type": "string"
+                                                },
+                                                "temperature": {
+                                                    "type": "integer"
+                                                },
+                                                "humidity": {
+                                                    "type": "integer"
+                                                },
+                                                "msgCount": {
+                                                    "type": "integer"
+                                                },
+                                                "timestamp": {
+                                                    "type": "integer"
+                                                }
+                                            }
+                                        },
+                                        "properties": {
+                                            "type": "object",
+                                            "properties": {}
+                                        },
+                                        "systemProperties": {
+                                            "type": "object",
+                                            "properties": {
+                                                "iothub-content-type": {
+                                                    "type": "string"
+                                                },
+                                                "iothub-content-encoding": {
+                                                    "type": "string"
+                                                },
+                                                "iothub-connection-device-id": {
+                                                    "type": "string"
+                                                },
+                                                "iothub-message-source": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "dataVersion": {
+                                    "type": "string"
+                                },
+                                "metadataVersion": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "topic",
+                                "subject",
+                                "eventType",
+                                "eventTime",
+                                "data",
+                                "dataVersion",
+                                "metadataVersion"
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "actions": {
+            "Send_an_email_(V2)": {
+                "type": "ApiConnection",
+                "inputs": {
+                    "host": {
+                        "connection": {
+                            "name": "@parameters('$connections')['outlook']['connectionId']"
+                        }
+                    },
+                    "method": "post",
+                    "body": {
+                        "To": "mdwahidferdous330@gmail.com",
+                        "Subject": "high temperature alert @{triggerBody()?[0]?['subject']}",
+                        "Body": "<p class=\"editor-paragraph\">\"Subject\": \"🔥 High temperature on @{triggerBody()?[0]?['subject']}\",<br>\"Body\": \"🔥 High temperature alert</p><p class=\"editor-paragraph\">Device: @{triggerBody()?[0]?['data']?['body']?['deviceId']}</p><p class=\"editor-paragraph\">Temperature: @{triggerBody()?[0]?['data']?['body']?['temperature']} °C</p><p class=\"editor-paragraph\">Humidity: @{triggerBody()?[0]?['data']?['body']?['humidity']} %</p><p class=\"editor-paragraph\">Time (KST): @{convertTimeZone(triggerBody()?[0]?['eventTime'], 'UTC', 'Korea Standard Time', 'yyyy-MM-dd HH:mm:ss')}</p><p class=\"editor-paragraph\">Threshold: 8 °C. Check the dashboard for live readings.</p><br>",
+                        "Importance": "Normal"
+                    },
+                    "path": "/v2/Mail"
+                },
+                "runAfter": {}
+            }
+        },
+        "outputs": {},
+        "parameters": {
+            "$connections": {
+                "type": "Object",
+                "defaultValue": {}
+            }
+        }
+    },
+    "parameters": {
+        "$connections": {
+            "type": "Object",
+            "value": {
+                "outlook": {
+                    "id": "/subscriptions/4a89e596-2a50-438c-845b-f814c318b2b1/providers/Microsoft.Web/locations/koreacentral/managedApis/outlook",
+                    "connectionId": "/subscriptions/4a89e596-2a50-438c-845b-f814c318b2b1/resourceGroups/Wahid7532/providers/Microsoft.Web/connections/outlook",
+                    "connectionName": "outlook",
+                    "connectionProperties": {}
+                }
+            }
+        }
+    }
+}
