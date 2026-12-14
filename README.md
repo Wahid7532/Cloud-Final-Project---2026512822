@@ -379,7 +379,7 @@ The `.gitignore` file excludes local settings, environment files, credentials an
 
 Demo video link:
 
-[Add unlisted YouTube or Google Drive link]
+https://drive.google.com/file/d/1wjHaa-e1vLNlYckLxbUXR9YqVb8TIBeR/view?usp=sharing
 
 The video should demonstrate the complete pipeline from Wokwi to Azure and the live dashboard, including an alert email.
 
