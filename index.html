@@ -1,0 +1,365 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SenseCloud Live Dashboard</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  margin: 24px;
+  background: #f4f6f8;
+  color: #222;
+}
+
+h1 { color: #1565c0; }
+
+#status {
+  font-weight: bold;
+  color: #ef6c00;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(180px,1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+
+.card {
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  padding: 18px;
+  box-shadow: 0 2px 5px rgba(0,0,0,.08);
+}
+
+.label { color: #666; }
+
+.value {
+  font-size: 30px;
+  font-weight: bold;
+  margin-top: 10px;
+}
+
+.warning { color: #c62828; }
+.normal { color: #2e7d32; }
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  background: white;
+  margin-top: 20px;
+}
+
+th,td {
+  border-bottom: 1px solid #ddd;
+  padding: 10px;
+  text-align: left;
+}
+
+tr.hot td { color: #c00; }
+tr.new { background: #fff6cc; }
+
+button {
+  padding: 10px 18px;
+  margin: 15px 0;
+  background: #1565c0;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.table-wrapper { overflow-x: auto; }
+</style>
+</head>
+
+<body>
+
+<h1>SenseCloud Live Dashboard</h1>
+<p>S23: Ginseng Drying Room</p>
+
+<p>Connection Status: <span id="status">Connecting...</span></p>
+
+<div class="cards">
+
+  <div class="card">
+    <div class="label">Temperature</div>
+    <div class="value" id="temp">-- °C</div>
+  </div>
+
+  <div class="card">
+    <div class="label">Humidity</div>
+    <div class="value" id="hum">-- %</div>
+  </div>
+
+  <div class="card">
+    <div class="label">Vapor Pressure Deficit (VPD)</div>
+    <div class="value" id="vpd">-- kPa</div>
+  </div>
+
+  <div class="card">
+    <div class="label">Device Status</div>
+    <div class="value" id="deviceStatus">--</div>
+  </div>
+
+  <div class="card">
+    <div class="label">High Humidity Alert</div>
+    <div class="value" id="humidityAlert">--</div>
+  </div>
+
+</div>
+
+<button id="refresh">Refresh History</button>
+
+<h2>Latest IoT Readings</h2>
+
+<div class="table-wrapper">
+<table>
+<thead>
+<tr>
+  <th>Time</th>
+  <th>Device ID</th>
+  <th>Temperature</th>
+  <th>Humidity</th>
+  <th>Status</th>
+</tr>
+</thead>
+<tbody id="rows"></tbody>
+</table>
+</div>
+
+<script>
+
+// AZURE FUNCTION APP
+const FUNCTION_APP_URL =
+"https://s23-2026512822-cxgkejcudza5gagz.koreacentral-01.azurewebsites.net";
+
+// READINGS API
+// Replace with your newly generated Function URL
+const GETREADINGS_URL =
+"https://s23-2026512822-cxgkejcudza5gagz.koreacentral-01.azurewebsites.net/api/readings?code=toqS8uzreEmrWO64X8yi2BZcKI1A_zdSA0haJd44rVMyAzFuFJIFxg==";
+
+// SIGNALR NEGOTIATE API
+const NEGOTIATE_URL =
+FUNCTION_APP_URL + "/api";
+
+const MAX_ROWS = 20;
+
+const statusEl = document.getElementById("status");
+const rowsEl = document.getElementById("rows");
+
+// VPD CALCULATION
+function calculateVPD(temperature, humidity) {
+
+  const svp = 0.6108 * Math.exp(
+    (17.27 * temperature) / (temperature + 237.3)
+  );
+
+  return Number(
+    (svp * (1 - humidity / 100)).toFixed(2)
+  );
+}
+
+// DASHBOARD UPDATE
+function updateDashboard(r) {
+
+  const temp = Number(r.temperature);
+  const humidity = Number(r.humidity);
+
+  document.getElementById("temp").textContent =
+    Number.isFinite(temp) ? temp.toFixed(1) + " °C" : "-- °C";
+
+  document.getElementById("hum").textContent =
+    Number.isFinite(humidity) ? humidity.toFixed(1) + " %" : "-- %";
+
+  let vpd = Number(r.vpd);
+
+  if (!Number.isFinite(vpd) &&
+      Number.isFinite(temp) &&
+      Number.isFinite(humidity) &&
+      humidity >= 0 && humidity <= 100) {
+
+    vpd = calculateVPD(temp, humidity);
+  }
+
+  document.getElementById("vpd").textContent =
+    Number.isFinite(vpd) ? vpd.toFixed(2) + " kPa" : "-- kPa";
+
+  document.getElementById("deviceStatus").textContent =
+    r.status ?? "--";
+
+  const alertEl = document.getElementById("humidityAlert");
+
+  const isHigh =
+    r.highHumidity === true ||
+    r.highHumidity === 1 ||
+    r.highHumidity === "true";
+
+  alertEl.textContent =
+    isHigh ? "HIGH HUMIDITY" : "NORMAL";
+
+  alertEl.className =
+    "value " + (isHigh ? "warning" : "normal");
+}
+
+// ADD TABLE ROW
+function addRow(r, isNew = false) {
+
+  const tr = document.createElement("tr");
+
+  if (r.highHumidity || r.highTemp || r.temperatureAlert) {
+    tr.classList.add("hot");
+  }
+
+  if (isNew) {
+    tr.classList.add("new");
+  }
+
+  const values = [
+    r.receivedAt
+      ? new Date(r.receivedAt).toLocaleTimeString()
+      : "--",
+    r.deviceId ?? "--",
+    r.temperature ?? "--",
+    r.humidity ?? "--",
+    r.status ?? "--"
+  ];
+
+  values.forEach(value => {
+    const td = document.createElement("td");
+    td.textContent = String(value);
+    tr.appendChild(td);
+  });
+
+  rowsEl.prepend(tr);
+
+  while (rowsEl.rows.length > MAX_ROWS) {
+    rowsEl.deleteRow(-1);
+  }
+
+  updateDashboard(r);
+}
+
+// LOAD HISTORY
+async function loadHistory() {
+
+  const response = await fetch(GETREADINGS_URL);
+
+  if (!response.ok) {
+    throw new Error("History API HTTP " + response.status);
+  }
+
+  const result = await response.json();
+
+  const readings =
+    result.data || result.readings || result;
+
+  if (!Array.isArray(readings)) {
+    throw new Error("Invalid readings response");
+  }
+
+  rowsEl.replaceChildren();
+
+  readings.slice().reverse().forEach(r => {
+    addRow(r);
+  });
+
+  console.log("History loaded:", readings.length);
+}
+
+// SIGNALR CONNECTION
+async function startSignalR() {
+
+  if (!window.signalR) {
+    throw new Error("SignalR library not loaded");
+  }
+
+  const connection =
+    new signalR.HubConnectionBuilder()
+      .withUrl(NEGOTIATE_URL, {
+        withCredentials: false
+      })
+      .withAutomaticReconnect()
+      .configureLogging(signalR.LogLevel.Information)
+      .build();
+
+  connection.on("newReading", reading => {
+
+    console.log("New Reading:", reading);
+
+    addRow(reading, true);
+
+    statusEl.textContent = "LIVE";
+  });
+
+  connection.onreconnecting(() => {
+    statusEl.textContent = "Reconnecting...";
+  });
+
+  connection.onreconnected(() => {
+    statusEl.textContent = "LIVE";
+  });
+
+  connection.onclose(() => {
+    statusEl.textContent = "Disconnected";
+  });
+
+  await connection.start();
+
+  statusEl.textContent = "LIVE";
+
+  console.log("SignalR Connected");
+}
+
+// INITIALIZE DASHBOARD
+async function initializeDashboard() {
+
+  try {
+
+    statusEl.textContent = "Loading history...";
+
+    await loadHistory();
+
+    statusEl.textContent = "Connecting to SignalR...";
+
+    await startSignalR();
+
+  } catch (error) {
+
+    statusEl.textContent = "ERROR: " + error.message;
+
+    console.error("Dashboard Error:", error);
+  }
+}
+
+// REFRESH HISTORY
+document.getElementById("refresh")
+.addEventListener("click", async () => {
+
+  try {
+
+    await loadHistory();
+
+    statusEl.textContent = "History Updated";
+
+  } catch (error) {
+
+    statusEl.textContent = "ERROR: " + error.message;
+
+    console.error(error);
+  }
+});
+
+// START
+initializeDashboard();
+
+</script>
+
+</body>
+</html>
